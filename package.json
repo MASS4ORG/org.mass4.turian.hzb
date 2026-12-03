@@ -6,6 +6,11 @@
   "author": "MASS4",
   "license": "MPL-2.0",
   "categories": ["turian:graphics"],
+  "presentation": {
+    "images": [
+      { "path": "cover.png", "caption": "GPU Occlusion Culling: Skips submeshes hidden behind opaque geometry" }
+    ]
+  },
   "dependencies": {
     "org.mass4.turian.vulkan": "builtin:org.mass4.turian.vulkan"
   },
