@@ -25,17 +25,18 @@ and writes one indirect command in the existing sorted order. The color pass con
 CPU visibility readback.
 
 Near-plane intersections, unknown bounds, uncovered samples and uncertain depth comparisons remain visible.
-The depth prepass matches the engine's current opaque PBR renderer. A material path that discards fragments,
-deforms vertices or disables depth writes needs a matching depth path before it can participate as an occluder.
+The depth prepass matches the engine's current opaque PBR renderer. Draws that discard fragments, blend or use a
+surface program are tested but hide nothing, and neither do objects that look small from the camera.
 
-This first version draws all candidates in the depth prepass. It incurs an extra full-size MSAA depth target,
+The depth prepass incurs an extra full-size MSAA depth target,
 an R32F pyramid and compute work; fewer color draws do not guarantee a faster frame. Previous-frame depth,
 camera reprojection and prepass culling are subsequent work. The feature is disabled by default.
 
 ## Build
 
-Shader sources and embedded SPIR-V are under `Runtime/Shaders~`. The project rebuilds changed
-shaders with `glslc` (skipped with `-p:SkipShaders=true`) and copies the library into `Brick~/Precast/lib`. It builds against a Turian
+Slang shaders and embedded SPIR-V are under `Runtime/Shaders~`. The project rebuilds changed
+shaders with `Brick~/Source/compile-shaders.cs` (skipped with `-p:SkipShaders=true`), which fetches the Slang
+compiler itself, and copies the library into `Brick~/Precast/lib`. It builds against a Turian
 checkout beside this repository (or `-p:TurianDir=<path>`):
 
 ```sh
@@ -48,4 +49,4 @@ The regular brick contains editable code under `Runtime/` and/or `Editor/`; its 
 
 `turian-cli brick pack . --precast --twin --out .bricks` compiles the code, imports the assets and writes the regular brick plus its `.bake` twin. The source archive omits generated payloads; the twin includes the assemblies and verified import cache, with no C# source. `brick publish . --store <store> --key <key> --precast --twin` performs the same producer steps before upload; protected production CI signs and uploads the qualified archive bytes.
 
-Consumers can enable `brick twins on --project <project>`, then `brick swap org.mass4.turian.hzb source --project <project>` to download and embed writable originals at the same version. Swapping back to `twin` preserves the edited fork in the project trash. GLSL edits in HZB require rebuilding its shader payload with the build project before packing.
+Consumers can enable `brick twins on --project <project>`, then `brick swap org.mass4.turian.hzb source --project <project>` to download and embed writable originals at the same version. Swapping back to `twin` preserves the edited fork in the project trash. Shader edits in HZB require rebuilding its shader payload with the build project before packing.

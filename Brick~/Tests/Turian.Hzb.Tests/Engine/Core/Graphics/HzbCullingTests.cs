@@ -6,6 +6,8 @@ namespace Turian.Tests;
 [Collection(SerialTests.Name)]
 public sealed class HzbCullingTests(VulkanFixture fixture) : IClassFixture<VulkanFixture>
 {
+    readonly VulkanFixture fixture = fixture.WithoutSpreadingLight();
+
     static Node Add(Node root, Model model, Vector3 position, Vector3 scale)
     {
         var node = new Node { Parent = root, Position = position, Scale = scale };
@@ -50,6 +52,107 @@ public sealed class HzbCullingTests(VulkanFixture fixture) : IClassFixture<Vulka
         Assert.Equal(new RenderCullingStats(1, 0), viewer.OcclusionStats);
         viewer.Camera.Position = new Vector3(0, 0, 6);
         Assert.Equal(Pixels(viewer, scene, false), Pixels(viewer, scene, true));
+    }
+
+    /// <summary>A device without multisampling reads its depth with another shader, which rejects the same draws.</summary>
+    [Fact]
+    public void OccludedDrawIsRejectedWithoutMultisampling()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+        var settings = new AppSettings();
+        settings.Loaded.Use(new GraphicsSettings
+        {
+            MsaaSamples = 1,
+            GlobalIllumination = RenderQuality.Off,
+            Bloom = 0f,
+        });
+        var vulkan = new Vulkan(NullLogger.Instance, settings);
+        try
+        {
+            var quad = PreviewQuadMesh.Get(vulkan);
+            var scene = new Node();
+            Add(scene, quad, new Vector3(0, 0, 4), new Vector3(8));
+            Add(scene, quad, new Vector3(0, 0, 8), Vector3.One);
+            using var viewer = new SceneViewerService(vulkan, new AssetDatabase(), 128, 128)
+            {
+                OcclusionCullingFactory = new HzbCullingFactory(),
+            };
+            Assert.Equal(Pixels(viewer, scene, false), Pixels(viewer, scene, true));
+            Pixels(viewer, scene, true);
+            Assert.Equal(new RenderCullingStats(1, 1), viewer.OcclusionStats);
+        }
+        finally
+        {
+            vulkan.Device.Dispose();
+        }
+    }
+
+    /// <summary>Far from the camera, where depths lie close together, hidden draws are still rejected.</summary>
+    [Fact]
+    public void DistantDrawsAreRejected()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+        var quad = PreviewQuadMesh.Get(fixture.Vulkan);
+        var scene = new Node();
+        Add(scene, quad, new Vector3(0, 0, 80), new Vector3(200));
+        Add(scene, quad, new Vector3(0, 0, 84), Vector3.One);
+        using var viewer = Viewer();
+        Assert.Equal(Pixels(viewer, scene, false), Pixels(viewer, scene, true));
+        Pixels(viewer, scene, true);
+        Assert.Equal(new RenderCullingStats(1, 1), viewer.OcclusionStats);
+    }
+
+    /// <summary>Objects that look small are not worth drawing first, so they hide nothing.</summary>
+    [Fact]
+    public void SmallObjectsHideNothing()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+        var quad = PreviewQuadMesh.Get(fixture.Vulkan);
+        var scene = new Node();
+        Add(scene, quad, new Vector3(0, 0, 4), new Vector3(0.3f));
+        Add(scene, quad, new Vector3(0, 0, 8), new Vector3(0.1f));
+        using var viewer = Viewer();
+        Assert.Equal(Pixels(viewer, scene, false), Pixels(viewer, scene, true));
+        Pixels(viewer, scene, true);
+        Assert.Equal(new RenderCullingStats(2, 0), viewer.OcclusionStats);
+    }
+
+    /// <summary>What shows through a blended surface stays.</summary>
+    [Fact]
+    public void BlendedSurfacesHideNothing()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+        var directory = Directory.CreateTempSubdirectory("turian-hzb-");
+        try
+        {
+            var glass = new MaterialAsset
+            {
+                Id = Guid.NewGuid(),
+                AlphaMode = AlphaMode.Blend,
+                BaseColorFactor = new Vector4(1f, 0f, 0f, 0.3f),
+                RelativePath = Path.Combine(directory.CreateSubdirectory("Assets").FullName, "Glass.material"),
+            };
+            var path = Path.Combine(directory.FullName, "Glass.material.json");
+            File.WriteAllText(path, Serializer.Serialize(glass));
+            var database = new AssetDatabase();
+            Assert.True(database.RegisterAsset(glass, path));
+            var quad = PreviewQuadMesh.Get(fixture.Vulkan);
+            var scene = new Node();
+            Add(scene, quad, new Vector3(0, 0, 4), new Vector3(8)).GetComponent<ModelComponent>()!.Materials =
+                [new AssetReference<MaterialAsset>(glass.Id)];
+            Add(scene, quad, new Vector3(0, 0, 8), Vector3.One);
+            using var viewer = new SceneViewerService(fixture.Vulkan, database, 128, 128)
+            {
+                OcclusionCullingFactory = new HzbCullingFactory(),
+            };
+            Assert.Equal(Pixels(viewer, scene, false), Pixels(viewer, scene, true));
+            Pixels(viewer, scene, true);
+            Assert.Equal(0, viewer.OcclusionStats.Culled);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     /// <summary>Empty views allocate no visibility resources even when the optional pass is enabled.</summary>

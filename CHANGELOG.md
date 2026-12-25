@@ -4,6 +4,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-25
+
+- Changed: shaders are written in Slang.
+- Added: small, blended and masked draws no longer take part in the depth prepass.
+- Changed: .NET 11.
+- Fixed: hidden draws far from the camera were almost never rejected.
+
 ## [1.0.4] - 2026-11-14
 
 - Fixed: tests build against Turian 5

@@ -151,7 +151,7 @@ sealed unsafe class HzbCuller(Vulkan vulkan, Silk.NET.Vulkan.DescriptorSetLayout
         vulkan.Vk.CmdBindPipeline(command, PipelineBindPoint.Compute, cullPipeline);
         vulkan.Vk.CmdBindDescriptorSets(command, PipelineBindPoint.Compute, cullLayout, 0, 1, in set, 0, null);
         CullPush push = new(frame.Camera.GetViewMatrix() * frame.Camera.GetProjectionMatrix(),
-            frame.ViewportWidth, frame.ViewportHeight, (uint)count, 0.0001f);
+            frame.ViewportWidth, frame.ViewportHeight, (uint)count, 0.01f);
         vulkan.Vk.CmdPushConstants(command, cullLayout, ShaderStageFlags.ComputeBit, 0, 80, ref push);
         vulkan.Vk.CmdDispatch(command, ((uint)count + 63) / 64, 1, 1);
         HzbPipelines.Barrier(vulkan, command, PipelineStageFlags.ComputeShaderBit,

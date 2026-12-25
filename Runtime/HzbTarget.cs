@@ -2,6 +2,9 @@ namespace Turian.Engine.Hzb;
 
 sealed unsafe class HzbTarget : IDisposable
 {
+    // Smaller objects than this, as a share of their distance, cost more to draw than what they hide.
+    const float MinOccluderSize = 0.15f;
+
     readonly Vulkan vulkan;
     readonly HzbImage depth;
     readonly Framebuffer framebuffer;
@@ -153,8 +156,17 @@ sealed unsafe class HzbTarget : IDisposable
         Rect2D scissor = new(default, new Extent2D(Width, Height));
         vulkan.Vk.CmdSetViewport(command, 0, 1, in viewport);
         vulkan.Vk.CmdSetScissor(command, 0, 1, in scissor);
+        var projection = frame.Camera.GetProjectionMatrix();
+        _ = Matrix4x4.Invert(frame.Camera.GetViewMatrix(), out var world);
+        // Only a perspective projection moves the depth into w.
+        var smallest = MathF.Abs(projection.M34) > 0.5f ? MinOccluderSize : 0f;
         foreach (ref readonly var draw in draws)
         {
+            if (!draw.Occludes || !IsLarge(draw.WorldBounds, world.Translation, smallest))
+            {
+                continue;
+            }
+
             draw.Model.Bind(command);
             var model = draw.ModelMatrix;
             vulkan.Vk.CmdPushConstants(command, depthLayout, ShaderStageFlags.VertexBit, 0, 64, ref model);
@@ -162,6 +174,9 @@ sealed unsafe class HzbTarget : IDisposable
         }
         vulkan.Vk.CmdEndRenderPass(command);
     }
+
+    static bool IsLarge(in Bounds bounds, Vector3 camera, float smallest) => bounds.IsEmpty ||
+        bounds.Size.LengthSquared() >= smallest * smallest * Vector3.DistanceSquared(bounds.Center, camera);
 
     internal void RecordPyramid(CommandBuffer command, PipelineLayout layout, Pipeline basePipeline, Pipeline reduction)
     {

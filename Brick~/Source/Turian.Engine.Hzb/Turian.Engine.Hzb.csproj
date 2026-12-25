@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <Version>1.0.5</Version>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <Nullable>enable</Nullable>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <ImplicitUsings>disable</ImplicitUsings>
@@ -14,14 +14,17 @@
         <InternalsVisibleTo Include="Turian.Hzb.Tests"/>
     </ItemGroup>
     <ItemGroup>
-        <HzbShader Include="../../../Runtime/Shaders~/*.vert;../../../Runtime/Shaders~/*.comp"/>
+        <HzbShader Include="../../../Runtime/Shaders~/*.slang;../compile-shaders.cs"/>
+        <HzbModule Include="base;base-single;reduce;cull" Stage="comp"/>
+        <HzbModule Include="depth" Stage="vert"/>
     </ItemGroup>
-    <!-- Skipping shader compilation ships the .spv committed in the tag, so a release build needs no glslc. -->
+    <!-- Skipping shader compilation ships the .spv committed in the tag. -->
     <Target Name="CompileHzbShaders" BeforeTargets="BeforeBuild"
             Condition="'$(SkipShaders)' != 'true'"
-            Inputs="@(HzbShader)" Outputs="@(HzbShader->'%(Identity).spv');../../../Runtime/Shaders~/base-single.comp.spv">
-        <Exec Command="glslc &quot;%(HzbShader.Identity)&quot; -o &quot;%(HzbShader.Identity).spv&quot;"/>
-        <Exec Command="glslc -DSINGLE_SAMPLE ../../../Runtime/Shaders~/base.comp -o ../../../Runtime/Shaders~/base-single.comp.spv"/>
+            Inputs="@(HzbShader)" Outputs="@(HzbModule->'../../../Runtime/Shaders~/%(Identity).%(Stage).spv')">
+        <!-- Without the file option, "dotnet run" would start the project of the working directory: this one, endlessly. -->
+        <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; run --file compile-shaders.cs -- &quot;$(BrickDir)Runtime/Shaders~&quot;"
+              WorkingDirectory="$(MSBuildThisFileDirectory).." EnvironmentVariables="SkipShaders=true"/>
     </Target>
     <Target Name="PrecastRuntimeAssemblies" AfterTargets="Build" Condition="'$(TargetFramework)' != ''">
         <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(BrickDir)Brick~/Precast/lib"/>
